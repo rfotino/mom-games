@@ -283,6 +283,7 @@ function Credits() {
         <h1>Credits</h1>
       </header>
       <div class="credits">
+        <p>Created by Robert Fotino</p>
         <h2>Mom Games</h2>
         <p>
           The game code, playing pieces and musical cues are original.
