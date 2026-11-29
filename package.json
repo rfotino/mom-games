@@ -1,0 +1,35 @@
+{
+  "name": "mom-games",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24 <27"
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && vite build && node tools/offline.mjs && npm run build:rooms",
+    "build:rooms": "node server/build.mjs",
+    "rooms": "node artifacts/rooms/parlor-rooms.cjs",
+    "deploy:rooms": "python3 tools/hosting/deploy_rooms.py",
+    "deploy": "python3 tools/deploy.py",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "vitest run",
+    "test:smoke": "playwright test --project=chromium --grep @smoke",
+    "test:e2e": "playwright test",
+    "size": "node tools/size.mjs"
+  },
+  "dependencies": {
+    "preact": "^10.26.9"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.56.1",
+    "fast-check": "^4.3.0",
+    "rolldown": "1.2.19",
+    "typescript": "~5.9.3",
+    "vite": "^8.0.0",
+    "vitest": "^4.0.0"
+  }
+}

@@ -1,0 +1,11 @@
+Mom Games asset credits
+
+Bricolage Grotesque by Mathieu Triay and contributors, and Source Sans 3 by Adobe and contributors. The local WOFF2 files come from the initial project handoff. Each font's original SIL OFL notice accompanies this file.
+
+The interface icons, mine cells and playing pieces are original Mom Games assets.
+
+The portraits of Wren, Jules and Mira were generated for Mom Games with OpenAI image generation. Their briefs called for original cartoon characters in flat playing-card colors and bold ink outlines.
+
+The three card swishes in audio/card.ogg are edited excerpts from “Playing cards on a wooden table” by snuq. The artist released the recording under CC0 1.0. Mom Games trimmed, filtered and level-matched the slides for play.
+Recording: https://freesound.org/people/snuq/sounds/564128/
+CC0 dedication: https://creativecommons.org/publicdomain/zero/1.0/

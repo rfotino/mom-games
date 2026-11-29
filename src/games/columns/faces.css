@@ -1,0 +1,5 @@
+:is(.lc-game, .preview-columns) [data-tone="indigo"] { background:#394f84; color:#fff7e7; }
+:is(.lc-game, .preview-columns) [data-tone="aqua"] { background:#8bdbd3; color:#15323a; }
+:is(.lc-game, .preview-columns) [data-tone="leaf"] { background:#abcd80; color:#1c3029; }
+:is(.lc-game, .preview-columns) [data-tone="honey"] { background:#edbd62; color:#36271a; }
+:is(.lc-game, .preview-columns) [data-tone="coral"] { background:#ed9a88; color:#291c22; }

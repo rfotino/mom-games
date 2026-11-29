@@ -1,0 +1,39 @@
+.lc-family-table { container-type:inline-size; }
+.lc-family-table .lc-seat-head .family-monogram { grid-column:1; grid-row:1 / 3; }
+.lc-family-table .lc-rival .lc-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:block; }
+.lc-family-table .lc-opponents { grid-template-columns:repeat(var(--lc-rivals),minmax(0,1fr)); }
+.lc-family-table .lc-opponents[data-crowded] { max-width:100%; gap:clamp(.25rem,.8vw,.7rem); }
+.lc-family-table .lc-opponents[data-crowded] .lc-seat { width:100%; padding:.26rem; }
+.lc-family-table .lc-opponents[data-crowded] .lc-inspect-button { font-size:.86rem; }
+.lc-family-table .lc-opponents[data-crowded] .family-monogram { width:1.3rem; }
+.lc-family-table .lc-tools .family-room-button { padding-inline:.7em; }
+.lc-family-table .lc-held .lc-pile-label { max-width:8.5em; overflow:hidden; text-overflow:ellipsis; }
+@media (min-height:501px) {
+  @container (min-width:425px) and (max-width:795px) {
+    .lc-family-table .lc-opponents[data-crowded] { grid-template-columns:repeat(4,minmax(0,1fr)); }
+    .lc-family-table .lc-opponents[data-crowded] .lc-seat { max-width:calc(4 * var(--lc-mini) + 2rem); }
+  }
+}
+@media (max-width:700px) {
+  .lc-family-table .lc-opponents:not([data-crowded]) .lc-seat { max-width:calc(4 * var(--lc-mini) + 2.2rem); }
+  .lc-family-table .lc-opponents[data-crowded] { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.22rem; }
+  .lc-family-table .lc-opponents[data-crowded] .lc-grid { display:none; }
+  .lc-family-table .lc-opponents[data-crowded] .lc-inspect-button { display:block; }
+  .lc-family-table .lc-opponents[data-crowded] .lc-seat-head { display:block; min-height:42px; text-align:center; }
+  .lc-family-table .lc-opponents[data-crowded] .lc-name { font-size:.88rem; }
+  .lc-family-table .lc-opponents[data-crowded] .lc-subtotal { font-size:.7rem; }
+  .lc-family-table .lc-opponents[data-crowded] :is(.lc-view-icon,.family-monogram) { display:none; }
+  .lc-family-table .lc-seat-head .family-monogram { width:21px; }
+}
+@media (min-width:540px) and (max-height:500px) and (orientation:landscape) {
+  .lc-family-table .lc-opponents[data-crowded] { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:clamp(6rem,21vw,11rem); }
+  .lc-family-table .lc-opponents[data-crowded] .lc-inspect-button { display:block; }
+  .lc-family-table .lc-opponents[data-crowded] .lc-grid { display:none; }
+  .lc-family-table .lc-opponents[data-crowded] .lc-seat-head { display:block; text-align:center; font-size:.8rem; min-height:40px; }
+  .lc-family-table .lc-opponents[data-crowded] :is(.lc-view-icon,.family-monogram) { display:none; }
+}
+@media (min-width:540px) and (max-height:350px) and (orientation:landscape) {
+  .lc-family-table .lc-opponents[data-crowded] { width:clamp(10rem,30vw,13rem); grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .lc-family-table .lc-opponents[data-crowded] .lc-seat { padding:0; }
+  .lc-family-table .lc-opponents[data-crowded] .lc-inspect-button { padding-inline:.12rem; }
+}

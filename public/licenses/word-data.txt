@@ -1,0 +1,7 @@
+Mom Games Word Scramble vocabulary
+
+Spelling and inflection data use the English Speller Database, copyright 2000–2026 Kevin Atkinson and upstream contributors. See esdb.txt for the complete upstream copyright and license notices. Snapshot 1e5b7d3a72f47a71da5d28686c1dd4b397178485, https://github.com/en-wl/wordlist .
+
+Round-word classification and seeded rack selection use sentence counts from the explicitly CC0 English sentence export contributed by the Tatoeba community. Snapshot dated 2026-11-21, https://downloads.tatoeba.org/exports/per_language/eng/eng_sentences_CC0.tsv.bz2 . See tatoeba-cc0.txt for CC0 1.0 Universal. The app distributes the resulting word sets and rack choices. The source repository retains the CC0 input.
+
+Additional editorial selections, build tools and game rules are original Mom Games work under the MIT license.

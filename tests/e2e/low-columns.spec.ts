@@ -1,0 +1,170 @@
+import { expect, test } from '@playwright/test';
+
+test.use({ viewport: {width: 390, height: 844}, hasTouch: true });
+
+test('Fly Low resumes at the same choice and enforces both ways to draw', {tag: '@smoke'}, async ({page},info) => {
+  await page.goto(process.env.FLY_LOW_ROOM_TEST_URL || './');
+  await page.locator('.game-card[href="#/columns"]').tap();
+  const table = page.locator('.lc-table');
+  const hand = table.locator('.lc-seat[data-seat="0"]');
+  const humanDraw = page.locator('.lc-table[data-turn="0"][data-phase="draw"]');
+  await expect(table.locator('.lc-seat')).toHaveCount(4);
+  await expect(hand.getByRole('button')).toHaveCount(12);
+  await page.getByRole('button', {name: 'Game settings'}).tap();
+  await page.getByLabel('Play speed').selectOption('instant');
+  await page.getByRole('button', {name:'Close',exact:true}).tap();
+
+  await expect(table.locator('.lc-opponents .lc-number')).toHaveCount(6);
+  await expect(hand.locator('button:enabled')).toHaveCount(12);
+  const first = hand.locator('[data-slot="0"]');
+  const second = hand.locator('[data-slot="4"]');
+  await first.focus();
+  await first.press('ArrowDown');
+  await expect(second).toBeFocused();
+  await second.press('Enter');
+  await expect(second.locator('.lc-number')).toBeVisible();
+  const firstNumber = await second.getAttribute('aria-label');
+  await page.getByRole('button', {name:/Inspect Wren/}).tap();
+  const rival = page.getByRole('dialog');
+  await expect(rival.getByRole('img',{name:/face down/})).toHaveCount(10);
+  await page.getByRole('button', {name:'Close',exact:true}).tap();
+  await page.reload();
+  await expect(second).toHaveAttribute('aria-label',firstNumber!);
+  await expect(second).toBeDisabled();
+  await first.tap();
+  await expect(humanDraw).toBeVisible();
+
+  await page.setViewportSize({width:320, height:568});
+  const stock = table.locator('.lc-stock');
+  const pile = table.locator('.lc-discard');
+  const held = table.locator('.lc-held');
+  const idleGridShadow = await first.evaluate(el => getComputedStyle(el).boxShadow);
+  const stockDrawShadow = await stock.locator('.lc-card').evaluate(el => getComputedStyle(el).boxShadow);
+  const beforeDraw = (await hand.boundingBox())!;
+  const beforePile = (await pile.locator('.lc-card').boundingBox())!;
+  await stock.tap();
+  await expect(table).toHaveAttribute('data-phase','holding');
+  expect(Math.abs((await hand.boundingBox())!.y - beforeDraw.y)).toBeLessThan(2);
+  const drawn = await held.locator('.lc-number').innerText();
+  await expect(pile).toHaveAccessibleName('Discard here, drawn card ' + drawn);
+  await expect(stock).toBeDisabled();
+  await expect(stock.locator('.lc-card')).not.toHaveCSS('box-shadow',stockDrawShadow);
+  await expect(first).not.toHaveCSS('box-shadow',idleGridShadow);
+  await expect(held).not.toHaveRole('button');
+  const afterPile = (await pile.locator('.lc-card').boundingBox())!;
+  expect(Math.abs(afterPile.x - beforePile.x)).toBeLessThan(2);
+  expect(Math.abs(afterPile.y - beforePile.y)).toBeLessThan(2);
+  for (const [width,height] of [[320,568],[1440,900]]) {
+    await page.setViewportSize({width,height});
+    const drawFace = held.locator('.lc-card');
+    await expect(drawFace).toBeInViewport({ratio:1});
+    const drawSize = (await drawFace.boundingBox())!;
+    for (const source of [stock,pile]) {
+      const size = (await source.locator('.lc-card').boundingBox())!;
+      expect(drawSize.width).toBeGreaterThan(size.width);
+      expect(drawSize.height).toBeGreaterThan(size.height);
+    }
+    if (process.env.FLY_LOW_EVIDENCE) await page.screenshot({animations:'disabled',path:info.outputPath('held-' + width + '.png')});
+  }
+  await page.setViewportSize({width:568, height:320});
+  const stockTarget = (await stock.boundingBox())!;
+  const stockFace = (await stock.locator('.lc-card').boundingBox())!;
+  expect(stockFace.x).toBeGreaterThanOrEqual(stockTarget.x);
+  expect(stockFace.x + stockFace.width).toBeLessThanOrEqual(stockTarget.x + stockTarget.width);
+  const stockLabel = (await stock.locator('.lc-pile-label').boundingBox())!;
+  const discardLabel = (await pile.locator('.lc-pile-label').boundingBox())!;
+  expect(discardLabel.x - stockLabel.x - stockLabel.width).toBeGreaterThanOrEqual(4);
+  await page.getByRole('button', {name:'Rules',exact:true}).tap();
+  await expect(page.getByRole('dialog')).toContainText('100');
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await expect(held.locator('.lc-number')).toHaveText(drawn);
+  await expect(pile).toHaveAccessibleName('Discard here, drawn card ' + drawn);
+  await pile.press('Enter');
+  await expect(table).toHaveAttribute('data-phase','reveal');
+  await expect(pile.locator('.lc-number')).toHaveText(drawn);
+  await expect(pile).toBeDisabled();
+  const focused = hand.locator('button:focus');
+  await expect(focused).toHaveAccessibleName(/face down/);
+  await expect(focused).toHaveCSS('outline-offset','2px');
+  await expect(held.locator('.lc-number')).toHaveCount(0);
+  await page.reload();
+  await expect(table).toHaveAttribute('data-phase','reveal');
+  await expect(table).toHaveAttribute('data-turn','0');
+  await expect(pile.locator('.lc-number')).toHaveText(drawn);
+  await expect(stock).toBeDisabled();
+  await expect(pile).toBeDisabled();
+  await expect(first).toBeDisabled();
+  await expect(second).toBeDisabled();
+  await expect(hand.locator('button:enabled')).toHaveCount(10);
+  const disabledGridShadow = await first.evaluate(el => getComputedStyle(el).boxShadow);
+  const inactivePileShadow = await pile.locator('.lc-card').evaluate(el => getComputedStyle(el).boxShadow);
+  await expect(second).toHaveCSS('box-shadow',disabledGridShadow);
+  await expect(hand.locator('[data-slot="1"]')).not.toHaveCSS('box-shadow',disabledGridShadow);
+  await hand.locator('[data-slot="1"]').tap();
+  await expect(humanDraw).toBeVisible();
+
+  await expect(pile.locator('.lc-card')).not.toHaveCSS('box-shadow',inactivePileShadow);
+  const discard = await pile.locator('.lc-number').innerText();
+  await expect(pile).toHaveAccessibleName(/Take discard/);
+  await pile.tap();
+  await expect(held.locator('.lc-number')).toHaveText(discard);
+  await expect(pile).toBeDisabled();
+  await expect(stock).toBeDisabled();
+  await expect(hand.locator('button:enabled')).toHaveCount(12);
+  await second.tap();
+  await expect(second.locator('.lc-number')).toHaveText(discard);
+  await expect(humanDraw).toBeVisible();
+  await page.getByRole('button',{name:'Scores',exact:true}).tap();
+  await expect(page.getByRole('dialog').getByRole('row')).toHaveCount(5);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('display settings resize the number cards on a direct visit', async ({page}) => {
+  await page.setViewportSize({width: 1440, height: 900});
+  await page.goto('./#/columns');
+  const first = page.locator('.lc-self [data-slot="0"]');
+  await first.click();
+  const number = first.locator('.lc-number');
+  async function setSize(size: string) {
+    await page.getByRole('button',{name:'Game settings'}).click();
+    await page.getByLabel('Card size').selectOption(size);
+    await page.getByRole('button',{name:'Close',exact:true}).click();
+    return (await first.boundingBox())!.width;
+  }
+  const compact = await setSize('compact');
+  expect(await setSize('large')).toBeGreaterThan(compact * 1.25);
+  const readSize = () => number.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+  const before = await readSize();
+  const faceFill = () => first.evaluate(el => getComputedStyle(el).backgroundColor);
+  const standardFill = await faceFill();
+  expect(standardFill).not.toBe('rgba(0, 0, 0, 0)');
+  await page.getByRole('button',{name:'Game settings'}).click();
+  await page.getByLabel('Large-print faces').check();
+  await page.getByRole('button',{name:'Close',exact:true}).click();
+  expect(await readSize()).toBeGreaterThan(before);
+  expect(await faceFill()).toBe(standardFill);
+  const label = await first.getAttribute('aria-label');
+  await page.reload();
+  await expect(first).toHaveAttribute('aria-label',label!);
+  await expect(page.locator('html')).toHaveAttribute('data-card-print','large');
+});
+
+test('the shortest landscape table keeps the entire hand and opponent inspector on screen', async ({page}) => {
+  await page.setViewportSize({width:568, height:320});
+  await page.goto('./#/columns');
+  const hand = page.locator('.lc-self [data-slot]');
+  const bottom = hand.last();
+  await expect(bottom).toBeVisible();
+  expect(await bottom.evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(320);
+  await bottom.tap();
+  await expect(bottom.locator('.lc-number')).toBeVisible();
+  await page.getByRole('button',{name:/Inspect Mira/}).tap();
+  const dialog = page.getByRole('dialog');
+  const last = dialog.locator('[data-slot="11"]');
+  const visibleBottom = await last.evaluate(el => el.getBoundingClientRect().bottom);
+  expect(visibleBottom).toBeLessThanOrEqual(320);
+  await dialog.getByRole('button',{name:'Close',exact:true}).tap();
+  await expect(bottom).toBeDisabled();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

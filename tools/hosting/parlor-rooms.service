@@ -1,0 +1,18 @@
+[Unit]
+Description=Parlor family game rooms
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/node %h/.local/share/parlor-rooms/current.cjs
+Environment=NODE_ENV=production
+Environment=PARLOR_ROOM_HOST=127.0.0.1
+Environment=PARLOR_ROOM_PORT=4389
+Environment=PARLOR_ROOM_DATA=%h/.local/state/parlor-rooms
+UMask=0077
+NoNewPrivileges=true
+Restart=on-failure
+RestartSec=2s
+
+[Install]
+WantedBy=default.target

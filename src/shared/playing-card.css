@@ -1,0 +1,38 @@
+:root { --card-scale: 1; }
+:root[data-card-size="compact"] { --card-scale: .85; }
+:root[data-card-size="large"] { --card-scale: 1.18; }
+.pc-face,.pc-back{box-sizing:border-box;display:block;position:relative;width:100%;height:100%;overflow:hidden;border-radius:inherit;container-type:inline-size;pointer-events:none;user-select:none}
+.pc-face{isolation:isolate;color:#203a38;background:linear-gradient(135deg,#fffdf5 42%,#f4efdf);border:1px solid #c6bea9;font-family:Georgia,serif;font-variant-numeric:lining-nums}
+.pc-red{color:#a93442}
+.pc-index{position:absolute;left:5%;top:3%;z-index:1;display:flex;flex-direction:column;align-items:center;font-size:clamp(10px,23cqw,28px);line-height:.85}
+.pc-index b{font:700 1em/.95 Georgia,serif;letter-spacing:-.08em}
+.pc-index i{font-style:normal;font-size:.8em;margin-top:.04em}
+.pc-bottom{top:auto;left:auto;right:5%;bottom:3%;transform:rotate(180deg)}
+.pc-pips,.pc-court{position:absolute;left:24%;top:18%;width:52%;height:64%}
+.pc-pips{fill:currentColor}
+@container (max-width: 48px) {
+  .pc-pips{left:29%;top:24%;width:42%;height:52%}
+}
+.pc-court{left:21%;top:16%;width:58%;height:68%}
+.pc-back{display:grid;place-items:center;border:clamp(2px,.28vw,4px) solid #f3ecd9;background-color:#285451;background-image:repeating-linear-gradient(45deg,transparent 0 5px,#c1c79866 5px 6px),repeating-linear-gradient(-45deg,transparent 0 5px,#c1c79866 5px 6px);box-shadow:inset 0 0 0 2px #637a63}
+.pc-back>span{display:grid;place-items:center;line-height:1;width:55%;aspect-ratio:1;border:1px solid #d2b982;transform:rotate(45deg);background:#31534f;color:#f9e2aa;font-size:38cqw;border-radius:20%}
+
+[data-card-print="large"] .pc-face { background: #fffdf5; color: #172823; }
+[data-card-print="large"] .pc-face.pc-red { color: #8b1834; }
+[data-card-print="large"] .pc-face > :is(.pc-court, .pc-pips) { display: none; }
+[data-card-print="large"] .pc-face::after {
+  content: attr(data-suit);
+  position: absolute;
+  inset: 30% 0;
+  display: grid;
+  place-items: center;
+  font: 700 42cqw/1 Georgia, serif;
+}
+[data-card-print="large"] .pc-face .pc-index {
+  font-size: min(34cqw, var(--print-index-limit, 80px));
+  flex-direction: row;
+  gap: .06em;
+  align-items: baseline;
+}
+[data-card-print="large"] .pc-face .pc-index b { font-family: var(--body, sans-serif); letter-spacing: -.06em; }
+[data-card-print="large"] .pc-face .pc-index i { font-size: .72em; }

@@ -1,0 +1,56 @@
+dialog.game-dialog {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: min(32rem, calc(100vw - 1.5rem));
+  max-width: none;
+  max-height: calc(100dvh - 1.5rem);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  box-shadow: 0 1rem 4rem #101b1666;
+  text-align: left;
+}
+.game-dialog::backdrop { background: #101b1680; }
+.game-dialog-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: .8rem 1rem .65rem 1.25rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+.game-dialog-header h2 { margin: 0; font: 700 1.4rem/1.15 var(--display); }
+.game-dialog-header .game-dialog-close {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  font: 400 1.5rem/1 var(--display);
+}
+.game-dialog-body { padding: 1rem 1.25rem 1.25rem; }
+.game-dialog-body p:first-child { margin-top: 0; }
+.game-dialog-body p:last-child { margin-bottom: 0; }
+.game-dialog-body form { max-width: 100%; min-width: 0; }
+@media (max-width: 480px), (max-height: 450px) {
+  .game-dialog-header { padding: .45rem .65rem .45rem 1rem; }
+  .game-dialog-body { padding: .8rem 1rem 1rem; }
+}
+
+.card-display-settings { margin-bottom: 1rem; padding-bottom: .8rem; border-bottom: 1px solid var(--line); }
+.card-display-settings .setting { display: flex; justify-content: space-between; align-items: center; gap: .8rem; min-height: 44px; margin: 0; padding: .25em 0; border: 0; background: transparent; }
+.card-display-settings small { display: block; margin-top: .25rem; color: var(--muted); }
