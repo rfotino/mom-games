@@ -9,6 +9,8 @@ import { advanceSpades, spadesStepDelay, spadesView, moveSpades, parseSpadesMove
   startSpades, validSpadesRecord } from './spades-rooms.mjs';
 import { moveWords, parseWordsMove, sameWordsStage, startWords, restoreWordsRecord, wordsView } from './words-rooms.mjs';
 
+import { clockwiseMembers, seatOrder, tableSeats } from './seat-names.mjs';
+
 const tables = new Map([
   ['words', {capacity:maxPlayers, parse:parseWordsMove, view:wordsView, valid:restoreWordsRecord, start:startWords, move:moveWords}],
   ['hearts', {capacity:4, parse:parseHeartsMove, view:heartsView, valid:validHeartsRecord, start:startHearts,
@@ -97,6 +99,10 @@ function validRecord(room, id) {
   if (room?.version !== 1 || (kind !== 'columns' && !table) || room.id !== id || !Number.isSafeInteger(room.revision) ||
       room.revision < 0 || !Number.isFinite(room.updated) || !Array.isArray(room.players) ||
       !room.players.length || (kind !== 'words' && room.players.length > capacity(kind))) return false;
+  if (room.tableSeats !== undefined && (!Array.isArray(room.tableSeats) ||
+      room.tableSeats.length !== room.players.length || room.tableSeats[0] !== 0 ||
+      new Set(room.tableSeats).size !== room.players.length ||
+      !room.tableSeats.every(s => Number.isInteger(s) && s >= 0 && s < capacity(kind)))) return false;
   return room.players.every(p => p && typeof p.name === 'string' && digestPattern.test(p.key) &&
       (p.receipt === null || (Number.isSafeInteger(p.receipt?.revision) && typeof p.receipt?.command === 'string'))) &&
     new Set(room.players.map(p => p.key)).size === room.players.length &&
@@ -140,6 +146,8 @@ class Rooms {
     this.creates = new Map();
     this.wordAttendance = new Map();
     this.pending = new Map();
+    this.streams = new Map();
+    this.changed = new Set();
     for (const kind of ['columns', ...tables.keys()]) {
       const directory = this.directory(kind);
       mkdirSync(directory, {recursive:true, mode:0o700});
@@ -165,6 +173,11 @@ class Rooms {
       catch (error) { console.error('Room cleanup failed:', error.message); }
     }, hour);
     this.timer.unref();
+    this.heartbeat = setInterval(() => {
+      try { this.keepStreamsAlive(); }
+      catch (error) { console.error('Room heartbeat failed:', error.message); }
+    }, 12_000);
+    this.heartbeat.unref();
   }
 
   directory(kind) {
@@ -176,6 +189,8 @@ class Rooms {
     unlinkSync(join(this.directory(room.kind), room.id + '.json'));
     this.rooms.delete(room.id);
     this.wordAttendance.delete(room.id);
+    for (const res of this.streams.get(room.id)?.keys() ?? []) res.end();
+    this.streams.delete(room.id);
     this.cancel(room.id);
     return true;
   }
@@ -190,6 +205,57 @@ class Rooms {
     saveFile(this.directory(room.kind), room);
     this.rooms.set(room.id, room);
     this.schedule(room);
+    this.notify(room.id);
+  }
+
+  subscribe(room, seat, res) {
+    const listeners = this.streams.get(room.id) ?? new Map();
+    if (listeners.size >= 32) throw new RoomError(429, 'Use polling for this table.');
+    const initial = this.visit(seat === null ? room : this.advance(room), seat, true);
+    res.writeHead(200, {
+      'Content-Type':'text/event-stream', 'Cache-Control':'no-store, no-transform',
+      'X-Accel-Buffering':'no', 'X-Content-Type-Options':'nosniff',
+    });
+    listeners.set(res, seat);
+    this.streams.set(room.id, listeners);
+    res.once('close', () => {
+      listeners.delete(res);
+      if (!listeners.size && this.streams.get(room.id) === listeners) this.streams.delete(room.id);
+    });
+    this.sendView(res, initial);
+  }
+
+  sendView(res, view) {
+    if (res.destroyed || res.writableEnded) return;
+    if (res.writableNeedDrain) { res.destroy(); return; }
+    res.write('data: ' + JSON.stringify(view) + '\n\n');
+  }
+
+  notify(id) {
+    if (!this.streams.has(id) || this.changed.has(id)) return;
+    this.changed.add(id);
+    queueMicrotask(() => {
+      this.changed.delete(id);
+      const room = this.rooms.get(id);
+      if (!room) return;
+      for (const [res, seat] of this.streams.get(id) ?? []) {
+        this.sendView(res, this.view(room, seat));
+      }
+    });
+  }
+
+  keepStreamsAlive() {
+    for (const [id, listeners] of this.streams) {
+      const room = this.rooms.get(id);
+      if (!room || this.expire(room)) continue;
+      const active = room.kind === 'words' ? this.activeWords(room) : null;
+      for (const [res, seat] of listeners) {
+        if (res.destroyed || res.writableEnded) continue;
+        if (res.writableNeedDrain) { res.destroy(); continue; }
+        if (active && seat !== null) active.set(seat, this.now() + wordPresenceMs);
+        res.write(': keepalive\n\n');
+      }
+    }
   }
 
   cancel(id) {
@@ -231,6 +297,9 @@ class Rooms {
 
   close() {
     clearInterval(this.timer);
+    clearInterval(this.heartbeat);
+    for (const listeners of this.streams.values()) for (const res of listeners.keys()) res.end();
+    this.streams.clear();
     for (const timer of this.pending.values()) clearTimeout(timer);
     this.pending.clear();
   }
@@ -242,22 +311,33 @@ class Rooms {
       this.wordAttendance.set(room.id, seats);
     }
     const now = this.now();
-    for (const [seat, until] of seats) if (until <= now) seats.delete(seat);
+    for (const [seat, until] of seats) {
+      if (until > now) continue;
+      if (Array.from(this.streams.get(room.id)?.values() ?? []).includes(seat)) {
+        seats.set(seat, now + wordPresenceMs);
+      } else {
+        seats.delete(seat);
+        this.notify(room.id);
+      }
+    }
     return seats;
   }
 
   view(room, seat, reply = null) {
     const match = room.match;
+    const order = match && (room.kind ?? 'columns') === 'columns' ? clockwiseMembers(room) : null;
+    const playingSeat = seat !== null && order ? order.indexOf(seat) : seat;
     let game = null;
     if (match && seat !== null) {
       const table = tables.get(room.kind);
       game = table ? table.view(room, seat, reply) : {
-        ...observe(match, seat), revision:match.revision, history:match.history, last:match.last,
+        ...observe(match, playingSeat), revision:match.revision, history:match.history, last:match.last,
       };
     }
     return {
-      id:room.id, revision:room.revision, players:room.players.map(p => p.name),
-      host:room.kind === 'words' ? null : 0, seat, started:match !== null, game,
+      id:room.id, revision:room.revision, players:order ? order.map(i => room.players[i].name) : room.players.map(p => p.name),
+      host:room.kind === 'words' ? null : 0, seat:playingSeat, started:match !== null, game,
+      ...(!match && room.kind !== 'words' ? {tableSeats:tableSeats(room)} : {}),
       ...(room.kind === 'words' ? {activeSeats:[...this.activeWords(room).keys()].sort((a,b) => a-b)} : {}),
     };
   }
@@ -284,7 +364,12 @@ class Rooms {
   }
 
   leave(room, seat) {
+    const listeners = this.streams.get(room.id);
+    for (const [res, subscribedSeat] of listeners ?? []) {
+      if (subscribedSeat === seat) { listeners.delete(res); res.end(); }
+    }
     this.activeWords(room).delete(seat);
+    this.notify(room.id);
     return this.view(room, null);
   }
 
@@ -318,7 +403,7 @@ class Rooms {
     return room;
   }
 
-  join(room, key, name) {
+  join(room, key, name, requestedSeat) {
     const previous = room.players.findIndex(p => p.key === key);
     if (previous >= 0) return this.visit(room, previous, true);
     if (room.kind !== 'words' && room.match) throw new RoomError(409, 'This match has already started.');
@@ -332,6 +417,15 @@ class Rooms {
       ...room, revision:room.revision + 1, updated:this.now(),
       players:[...room.players, {name, key, receipt:null}],
     };
+    if (room.kind !== 'words') {
+      const occupied = tableSeats(room);
+      const tableSeat = requestedSeat === undefined
+        ? seatOrder(room.kind, capacity(room.kind)).find(s => !occupied.includes(s)) : requestedSeat;
+      if (!Number.isInteger(tableSeat) || tableSeat < 0 || tableSeat >= capacity(room.kind))
+        throw new RoomError(400, 'Choose a seat at this table.');
+      if (occupied.includes(tableSeat)) throw new RoomError(409, 'That seat was taken. Choose another seat.');
+      next.tableSeats = [...occupied, tableSeat];
+    }
     return this.admit(next, next.players.length - 1);
   }
 
@@ -378,7 +472,7 @@ class Rooms {
       if (table) {
         change = table.move(room, seat, action);
       } else {
-        const next = action.type === 'next' ? nextRound(match) : act(match, seat, action);
+        const next = action.type === 'next' ? nextRound(match) : act(match, clockwiseMembers(room).indexOf(seat), action);
         if (next !== match) change = {match:next};
       }
       if (!change) throw new RoomError(409, 'That move is unavailable at this table.');
@@ -432,16 +526,20 @@ export function createRoomHandler(options) {
         const [, collection, id, op] = parts;
         if (collection !== 'rooms' || !roomId.test(id) || parts.length > 4)
           throw new RoomError(404, 'Unknown room address.');
-        if (parts.length === 3 && req.method === 'GET') {
+        if ((parts.length === 3 || op === 'events') && req.method === 'GET') {
           const key = credential(req.headers.authorization, true);
           const room = store.find(kind, id);
           const seat = key === null ? null : playerSeat(room, key);
+          if (op === 'events') {
+            store.subscribe(room, seat, res);
+            return;
+          }
           result = store.visit(seat === null ? room : store.advance(room), seat);
         } else if (req.method === 'POST' && (op === 'join' || op === 'move' || (kind === 'words' && op === 'leave'))) {
           const key = credential(req.headers.authorization);
           const input = await body(req);
           const room = store.find(kind, id);
-          if (op === 'join') result = store.join(room, key, playerName(input.name));
+          if (op === 'join') result = store.join(room, key, playerName(input.name), input.tableSeat);
           else {
             const seat = playerSeat(room, key);
             result = op === 'leave' ? store.leave(room, seat) :

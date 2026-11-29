@@ -9,7 +9,7 @@ I made these games for my family. We can share a Word Scramble rack or play Hear
 Choose **Play with family** and send the room link to whoever you want to play with. Everyone plays in their own browser.
 
 - **Word Scramble** gives everyone the same rack. Find a word and it fills in for the whole group. Up to eight people can come and go, and whoever’s around can start the next round.
-- **Hearts and Spades** seat four. Two or three people can play with computers in the empty seats. In Spades, the first person to join plays across from the host as their partner.
+- **Hearts and Spades** seat four. Two or three people can play with computers in the empty seats. Choose a seat when you join. In Spades, sit across from your partner.
 - **Fly Low** uses the rules of SKYJO and seats two to eight. You each have twelve cards face down. Try to remember what you’ve seen and finish with the fewest points.
 
 | Word Scramble | Solitaire |

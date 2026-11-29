@@ -34,7 +34,7 @@ for (const count of [2, 3, 4]) {
         await guest.getByLabel('Your name').fill(names[i]);
         await guest.getByRole('button',{name:'Join room',exact:true}).tap();
       }
-      await expect(page.getByRole('list',{name:'Players in room'}).getByRole('listitem')).toHaveCount(count);
+      await expect(page.getByRole('list',{name:'Players in room'}).locator('li[data-occupied]')).toHaveCount(count);
       await expect(page.getByText('Robin and River play as partners.')).toBeVisible();
       await start.click();
       for (let i = 0; i < count; i++) {

@@ -5,6 +5,7 @@ export interface FamilyView<Game> {
   revision: number;
   players: string[];
   host: number | null;
+  tableSeats?: number[];
   activeSeats?: number[];
   seat: number | null;
   started: boolean;
@@ -47,16 +48,61 @@ export class RoomError extends Error {
   constructor(public readonly status: number, message: string) { super(message); }
 }
 
-export async function requestRoom<Game>(game: FamilyGame, path: string, secret: string, body?: unknown): Promise<FamilyView<Game>> {
-  const headers: Record<string,string> = {'Accept':'application/json'};
+function roomApi(game: FamilyGame) {
+  return game === 'columns' ? './api/rooms' : './api/' + game + '/rooms';
+}
+
+function roomHeaders(game: FamilyGame, secret: string, accept: string) {
+  const headers: Record<string,string> = {Accept:accept};
   if (game === 'words') headers['X-Word-Room-Version'] = '2';
   if (secret) headers.Authorization = 'Bearer ' + secret;
+  return headers;
+}
+
+export async function streamRoom<Game>(game: FamilyGame, id: string, secret: string,
+  connection: AbortController, receive: (view: FamilyView<Game>) => void) {
+  const abort = () => connection.abort();
+  let deadline = window.setTimeout(abort, 4500);
+  try {
+    const response = await fetch(roomApi(game) + '/' + id + '/events', {
+      headers:roomHeaders(game, secret, 'text/event-stream'), cache:'no-store',
+      credentials:'omit', signal:connection.signal,
+    });
+    if (!response.ok || !response.body || response.headers.get('Content-Type')?.split(';')[0] !== 'text/event-stream')
+      throw new Error('Room stream unavailable');
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    while (true) {
+      const {done,value} = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, {stream:true});
+      let end: number;
+      while ((end = buffer.indexOf('\n\n')) !== -1) {
+        const frame = buffer.slice(0, end);
+        buffer = buffer.slice(end + 2);
+        if (frame.startsWith('data: ')) {
+          const view: FamilyView<Game> = JSON.parse(frame.slice(6));
+          if (view.id !== id || !Array.isArray(view.players)) throw new Error('Invalid room event');
+          receive(view);
+        }
+        clearTimeout(deadline);
+        deadline = window.setTimeout(abort, 35_000);
+      }
+    }
+  } finally {
+    clearTimeout(deadline);
+    connection.abort();
+  }
+}
+
+export async function requestRoom<Game>(game: FamilyGame, path: string, secret: string, body?: unknown): Promise<FamilyView<Game>> {
+  const headers = roomHeaders(game, secret, 'application/json');
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const abort = new AbortController();
   const timeout = window.setTimeout(()=>abort.abort(), 8500);
   try {
-    const api = game === 'columns' ? './api/rooms' : './api/' + game + '/rooms';
-    const response = await fetch(api + path, {method:body === undefined ? 'GET' : 'POST',
+    const response = await fetch(roomApi(game) + path, {method:body === undefined ? 'GET' : 'POST',
       headers, body: body === undefined ? undefined : JSON.stringify(body), cache:'no-store',
       credentials:'omit', signal:abort.signal});
     const data = await response.json().catch(()=>null);

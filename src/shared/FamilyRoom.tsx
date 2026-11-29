@@ -2,8 +2,9 @@ import type { ComponentChildren, JSX } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { GameDialog } from './GameDialog';
 import { FullScreenButton } from './FullScreen';
+import { TableSeats } from './TableSeats';
 import { Icon } from './icons';
-import { readRoomSetting, requestRoom, RoomError, seatKey, writeRoomSetting, type FamilyGame, type FamilyView } from './family-client';
+import { readRoomSetting, requestRoom, streamRoom, RoomError, seatKey, writeRoomSetting, type FamilyGame, type FamilyView } from './family-client';
 import type { GameProps, Settings } from './types';
 import './family-room.css';
 
@@ -34,7 +35,7 @@ interface Props<Game, Action> extends OnlineProps {
   createOptions?: object;
   renderTable: (props: FamilyTableProps<Game, Action>) => ComponentChildren;
   renderRoomPlayers?: (room: FamilyView<Game>, game: Game, connected: boolean) => ComponentChildren;
-  seatOrder?: (game: Game) => number[];
+  seatOrder?: (game: Game) => number[] | undefined;
   seatNames?: (game: Game) => string[];
   onUpdate?: (room: FamilyView<Game>, sound: GameProps['sound']) => void;
 }
@@ -92,10 +93,10 @@ function Roster<Game>({room, names = room.players, seatOrder}: {room:FamilyView<
 export function FamilyRoom<Game, Action>({roomId,settings,sound,variant,title,illustration,createSettings,createOptions,renderTable,renderRoomPlayers,seatNames,seatOrder,onUpdate}: Props<Game, Action>) {
   const fourSeats = variant === 'hearts' || variant === 'spades';
   const sharedWords = variant === 'words';
-  const pollMs = variant === 'columns' ? 1000 : 480;
   const capacity = fourSeats ? 4 : 8;
   const base = '#/' + variant;
   const [room,setRoom] = useState<FamilyView<Game> | null>(null);
+  const [chosenSeat, setChosenSeat] = useState<number>();
   const [name,setName] = useState(()=>readRoomSetting(variant,'name'));
   const [pending,setPending] = useState(false);
   const [problem,setProblem] = useState('');
@@ -104,6 +105,7 @@ export function FamilyRoom<Game, Action>({roomId,settings,sound,variant,title,il
   const [showRoom,setShowRoom] = useState(false);
   const alive = useRef(true), sending = useRef(false), reading = useRef(false);
   const epoch = useRef(0), retryAt = useRef(0), last = useRef<FamilyView<Game> | null>(null);
+  const duringMove = useRef<FamilyView<Game>>();
   const currentSound = useRef(sound);
   currentSound.current = sound;
 
@@ -158,26 +160,67 @@ export function FamilyRoom<Game, Action>({roomId,settings,sound,variant,title,il
     } finally { reading.current = false; }
   },[roomId,variant,onUpdate]);
 
-  useEffect(()=>{
+  const streamToken = roomId && !(room?.id === roomId && room.seat === null)
+    ? readRoomSetting(variant,'seat.' + roomId) : '';
+  useEffect(() => {
     alive.current = true;
-    const online = () => {
-      if (roomId) void refresh(true);
-      else setConnected(navigator.onLine);
-    };
-    const offline = () => setConnected(false);
-    online();
-    const timer = roomId ? window.setInterval(()=>void refresh(),pollMs) : undefined;
-    window.addEventListener('online',online);
-    window.addEventListener('offline',offline);
-    document.addEventListener('visibilitychange',online);
+    let connection: AbortController | undefined;
+    let polling: number | undefined;
+    let retry: number | undefined;
+
+    function stop() {
+      connection?.abort();
+      connection = undefined;
+      clearInterval(polling);
+      polling = undefined;
+      clearTimeout(retry);
+    }
+    function connect() {
+      if (!roomId || connection || document.hidden || !navigator.onLine || retryAt.current === Infinity) return;
+      const current = new AbortController();
+      connection = current;
+      function fallback() {
+        if (connection !== current) return;
+        connection = undefined;
+        if (polling === undefined) {
+          void refresh(true);
+          polling = window.setInterval(() => void refresh(), 2000);
+        }
+        retry = window.setTimeout(connect, 30_000);
+      }
+      void streamRoom<Game>(variant, roomId, streamToken, current, next => {
+        if (connection !== current) return;
+        if (next.seat === null && !streamToken && last.current?.seat != null) return;
+        clearInterval(polling);
+        polling = undefined;
+        epoch.current++;
+        retryAt.current = 0;
+        setMissing(false);
+        setConnected(true);
+        setProblem(previous => previous === checkingMove ? '' : previous);
+        if (sending.current) duringMove.current = next;
+        else accept(next);
+      }).then(fallback, fallback);
+    }
+    function resume() {
+      stop();
+      if (!navigator.onLine) setConnected(false);
+      else if (!roomId) setConnected(true);
+      else if (!document.hidden) connect();
+    }
+    resume();
+    window.addEventListener('online',resume);
+    window.addEventListener('offline',resume);
+    document.addEventListener('visibilitychange',resume);
     return () => {
       alive.current = false;
-      clearInterval(timer);
-      window.removeEventListener('online',online);
-      window.removeEventListener('offline',offline);
-      document.removeEventListener('visibilitychange',online);
+      epoch.current++;
+      stop();
+      window.removeEventListener('online',resume);
+      window.removeEventListener('offline',resume);
+      document.removeEventListener('visibilitychange',resume);
     };
-  },[roomId,refresh,pollMs]);
+  },[roomId,variant,streamToken,refresh]);
 
   async function submit(path:string, key:string, payload:unknown, signingIn=false) {
     if (sending.current) return;
@@ -211,7 +254,10 @@ export function FamilyRoom<Game, Action>({roomId,settings,sound,variant,title,il
       }
     } finally {
       sending.current = false;
+      const latest = duringMove.current;
+      duringMove.current = undefined;
       if (alive.current) {
+        if (latest && (latest.seat !== null || last.current?.seat == null)) accept(latest);
         setPending(false);
         if (reconcile) void refresh(true);
       }
@@ -220,8 +266,8 @@ export function FamilyRoom<Game, Action>({roomId,settings,sound,variant,title,il
   function join(event:JSX.TargetedSubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const clean = name.trim();
-    if (!clean || (sharedWords && full)) return;
-    const payload = !roomId && createOptions ? {name:clean, options:createOptions} : {name:clean};
+    if (!clean || full || seatTaken) return;
+    const payload = !roomId && createOptions ? {name:clean, options:createOptions} : {name:clean, tableSeat:selectedSeat};
     void submit(roomId ? '/' + roomId + '/join' : '',roomId ? 'seat.' + roomId : 'creating',payload,true);
   }
   async function move(action: Action | {type:'start'}) {
@@ -243,11 +289,18 @@ export function FamilyRoom<Game, Action>({roomId,settings,sound,variant,title,il
   }
   const activeCount = room?.activeSeats?.length ?? room?.players.length ?? 0;
   const full = activeCount >= capacity;
+  const positions = room?.tableSeats;
+  const order = variant === 'spades' ? [0,2,1,3] : Array.from({length:capacity}, (_, seat) => seat);
+  const selectedSeat = room?.seat === null && positions
+    ? chosenSeat ?? order.find(seat => !positions.includes(seat)) : undefined;
+  const seatTaken = selectedSeat !== undefined && !!positions?.includes(selectedSeat);
+  const hostPartner = positions && room?.players[positions.indexOf(2)];
   const presenceLabel = connected ? activeCount + ' online' : 'Offline';
   const nameForm = <form class="family-name" onSubmit={join}>
     <label>Your name<input required value={name} onInput={e=>setName(e.currentTarget.value)} maxLength={24}
       autoComplete="nickname" placeholder="Name at the table"/></label>
-    <button type="submit" class="family-primary" disabled={pending || !name.trim() || !connected || (sharedWords && full)}>{roomId ? 'Join room' : 'Create room'}</button>
+    {seatTaken && <span role="status">Someone took that seat. Choose another.</span>}
+    <button type="submit" class="family-primary" disabled={pending || !name.trim() || !connected || full || seatTaken}>{roomId ? 'Join room' : 'Create room'}</button>
   </form>;
   const notice = <>{!connected && <div class="family-notice" role="status">
     {roomId ? unavailable : 'Connect to the internet to create a room.'}
@@ -279,16 +332,17 @@ export function FamilyRoom<Game, Action>({roomId,settings,sound,variant,title,il
   return <section class="family-lobby" data-game={variant}>
     <header class="family-heading"><h1>{title}</h1><FullScreenButton/></header>
     <div class="family-lobby-table">
+      {room && positions && !room.started ? <TableSeats room={room} variant={variant} selected={selectedSeat} choose={setChosenSeat}/> :
       <div class="family-illustration" aria-hidden="true">
         {illustration}
-      </div>
+      </div>}
       <div class="family-lobby-content">
         <h2>{missing ? 'Room unavailable' : sharedWords && roomId ? 'Join Word Scramble' : room?.seat != null ? 'Waiting room' : 'Play with family'}</h2>
         {notice}
         {missing ? <p>This room has expired or the invitation is incorrect. Ask for a fresh link or <a href={base + '/online'}>create a room</a>.</p>
           : !roomId ? <>
               <p>{sharedWords ? 'Start finding words right away. Share the room link so family can join your rack whenever they like.' : fourSeats ? 'Play ' + title + ' with 2–4 people, including you. Computer players fill the open seats when you start.' :
-                'Create a private table for 2–8 players. Send the invitation to your group chat so everyone can join.'} {variant === 'spades' && 'The host and first guest play as partners.'}</p>
+                'Create a private table for 2–8 players. Send the invitation to your group chat so everyone can join.'} {variant === 'spades' && 'Choose the seat across from your partner when you join.'}</p>
               {createSettings ? <div class="family-create">{nameForm}{createSettings}</div> : nameForm}
               {/^[a-f0-9]{24}$/.test(recent) && <a class="family-return" href={roomPath(variant,recent)}>Return to your last room</a>}
             </> : !room ? <p role="status">{connected ? 'Opening your room…' : 'Your seat is saved in this browser.'}</p>
@@ -297,13 +351,13 @@ export function FamilyRoom<Game, Action>({roomId,settings,sound,variant,title,il
                 room.started ? 'The game has started. Returning players can reopen the link in the browser they joined with.' :
                 room.players.length >= capacity ? (fourSeats ? 'This table has four players and is full.' : 'This table has eight players and is full.') : 'Join ' + room.players[room.host ?? 0] + ' for a game of ' + title + '.'}</p>
               {(sharedWords || (!room.started && !full)) && nameForm}
-              <Roster room={room}/>
+              {!positions && <Roster room={room}/>}
             </> : <>
               <p>{room.seat===room.host ? 'Share the invitation and start when everyone is here.' : 'You have a seat. ' + room.players[room.host ?? 0] + ' will start the match.'}</p>
               <Invite path={roomPath(variant,roomId)} title={title}/>
-              <div class="family-seats-heading"><h3>At the table</h3><span>{room.players.length} of {capacity}</span></div>
-              <Roster room={room}/>
-              {variant === 'spades' && room.players.length >= 2 && <p>{room.players[0]} and {room.players[1]} play as partners.</p>}
+              <p>{room.players.length} of {capacity} seats filled.</p>
+              {!positions && <Roster room={room}/>}
+              {variant === 'spades' && hostPartner && <p>{room.players[0]} and {hostPartner} play as partners.</p>}
               {fourSeats && room.players.length >= 2 && room.players.length < capacity &&
                 <p class="family-fill">{capacity - room.players.length === 1 ? 'One computer player will join' : 'Two computer players will join'} when the match starts.</p>}
               {room.seat===room.host && <div class="family-start"><button type="button" class="family-primary" disabled={pending || !connected || room.players.length<2} onClick={()=>void move({type:'start'})}>Start match</button>

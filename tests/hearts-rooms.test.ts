@@ -89,7 +89,7 @@ describe('Hearts family tables', () => {
       expect(g.passReady).toEqual([0,1,2,3].map(seat => seat >= count));
       expect(Object.keys(g).sort()).toEqual([
         'seat','hand','handNumber','sizes','scores','points','trick','history','broken','sent','recipient',
-        'runId','phase','turn','names','level','received','passReady','legal','canFinish','finishing',
+        'runId','phase','turn','names','humanSeats','level','received','passReady','legal','canFinish','finishing',
       ].sort());
     }
     expect((await request(t.path)).game).toBeNull();

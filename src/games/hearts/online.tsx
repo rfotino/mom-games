@@ -8,6 +8,7 @@ export default function OnlineHearts(props: OnlineProps) {
   return <FamilyRoom<HeartsRoomGame, HeartsRoomAction> {...props} variant="hearts" title="Hearts"
     illustration={[twoOfClubs,queenOfSpades,39].map(card=>
       <span key={card} class="family-playing-card"><CardFace card={card}/></span>)}
+    seatOrder={game=>game.humanSeats}
     seatNames={game=>game.names}
     renderTable={table=><HeartsFamilyTable {...table}/>}
   />;

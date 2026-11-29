@@ -1,6 +1,6 @@
 # Spades
 
-You and the player across from you form a partnership. At the solo table, Jules is your partner and Wren and Mira are your opponents. In a family room the host and first guest play together. Two, three or four people can join before the host starts, and computers fill the remaining seats.
+You and the player across from you form a partnership. At the solo table, Jules is your partner and Wren and Mira are your opponents. In a family room, choose the seat across from the person you want as your partner. Two, three or four people can join before the host starts, and computers fill the remaining seats.
 
 ## Bidding and playing
 

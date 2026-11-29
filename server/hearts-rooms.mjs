@@ -4,7 +4,7 @@ import {
   passOffset, play, restored,
 } from '../src/games/hearts/rules.ts';
 import { passChoice, playChoice } from '../src/games/hearts/strategy.ts';
-import { seatNames } from './seat-names.mjs';
+import { seatNames, tableSeats } from './seat-names.mjs';
 
 const isCard = value => Number.isInteger(value) && value >= 0 && value < 52;
 
@@ -22,7 +22,9 @@ export function parseHeartsMove(action) {
 
 function deal(room, match) {
   if (match.phase === 'passing') {
-    for (let seat = room.players.length; seat < 4; seat++) {
+    const humans = tableSeats(room);
+    for (let seat = 0; seat < 4; seat++) {
+      if (humans.includes(seat)) continue;
       const cards = passChoice(observe(match, seat), match.level, match.aiSeed + '/pass/' + match.hand + '/' + seat);
       match = pass(match, seat, cards);
     }
@@ -37,15 +39,17 @@ export function startHearts(room) {
 export function validHeartsRecord(room) {
   return restored(room.match) && Number.isSafeInteger(room.dealRevision) && room.dealRevision > 0 &&
     room.dealRevision <= room.revision && Array.isArray(room.finishing) && room.finishing.length === 4 &&
-    room.finishing.every((yes, seat) => typeof yes === 'boolean' && (!yes || seat < room.players.length));
+    room.finishing.every((yes, seat) => typeof yes === 'boolean' && (!yes || tableSeats(room).includes(seat)));
 }
 
-export function heartsView(room, seat) {
+export function heartsView(room, member) {
+  const humanSeats = tableSeats(room);
+  const seat = humanSeats[member];
   const m = room.match;
   const o = observe(m, seat);
   const from = (seat + 4 - passOffset(m.hand)) % 4;
   return {
-    ...o, runId:m.runId, phase:m.phase, turn:m.phase === 'passing' ? -1 : m.turn, names:seatNames(room.players, room.players.map((_, index) => index), names), level:m.level,
+    ...o, runId:m.runId, phase:m.phase, turn:m.phase === 'passing' ? -1 : m.turn, humanSeats, names:seatNames(room.players, humanSeats, names), level:m.level,
     received:m.phase !== 'passing' && passOffset(m.hand) ? [...m.passes[from]] : [],
     passReady:m.passReady, legal:m.phase === 'play' && m.turn === seat && !room.finishing[seat]
       ? legalCards(o.hand, o.trick, !o.history.length, o.broken) : [],
@@ -58,7 +62,8 @@ export function samePassingHand(room, expected, action) {
     expected >= room.dealRevision && expected < room.revision;
 }
 
-export function moveHearts(room, seat, action) {
+export function moveHearts(room, member, action) {
+  const seat = tableSeats(room)[member];
   const m = room.match;
   if (action.type === 'next') return m.phase === 'hand' ? deal(room, nextHand(m)) : null;
   if (action.type === 'finish') {
@@ -74,11 +79,12 @@ export function moveHearts(room, seat, action) {
 export function heartsStepDelay(room) {
   const m = room.match;
   if (!m) return null;
-  const allFinishing = room.players.every((_, seat) => room.finishing[seat]);
+  const humans = tableSeats(room);
+  const allFinishing = humans.every(seat => room.finishing[seat]);
   if (m.phase === 'trick') return allFinishing ? 650 : 1200;
   if (m.phase === 'play') {
     if (room.finishing[m.turn]) return 520;
-    if (m.turn >= room.players.length) return allFinishing ? 520 : 650;
+    if (!humans.includes(m.turn)) return allFinishing ? 520 : 650;
   }
   return null;
 }

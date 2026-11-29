@@ -7,6 +7,7 @@ export type HeartsRoomAction =
   | { type: 'play'; card: number };
 
 export interface HeartsRoomGame extends Observation {
+  humanSeats?: number[];
   runId: string;
   phase: Phase;
   turn: number;

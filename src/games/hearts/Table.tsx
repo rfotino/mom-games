@@ -21,15 +21,15 @@ function Portrait({ name, seat, human }: {name: string; seat: number; human: boo
   return <img class="ht-portrait" src={'./art/hearts-' + botNames[seat].toLowerCase() + '.webp'} width={46} height={46} alt=""/>;
 }
 
-function Player({ seat, name, serverSeat, humans, points, total, active, receiving = false }: {
-  seat: typeof seatKeys[number]; name: string; serverSeat: number; humans: number;
+function Player({ seat, name, serverSeat, human, points, total, active, receiving = false }: {
+  seat: typeof seatKeys[number]; name: string; serverSeat: number; human: boolean;
   points: number; total: number; active: boolean; receiving?: boolean;
 }) {
   return <div class={'ht-seat ht-' + seat + (active ? ' ht-active' : '')}
-    data-player={serverSeat < humans ? 'human' : 'computer'}
+    data-player={human ? 'human' : 'computer'}
     data-receiving={receiving || undefined}>
-    {seat !== 'south' && <Portrait name={name} seat={serverSeat} human={serverSeat < humans}/>}
-    <span title={name + (serverSeat < humans ? '' : ' · Computer') + ' · ' + total + ' match points'}>
+    {seat !== 'south' && <Portrait name={name} seat={serverSeat} human={human}/>}
+    <span title={name + (human ? '' : ' · Computer') + ' · ' + total + ' match points'}>
       <b>{name}</b>
       <small aria-label={points + ' points taken this hand'}>{points} {points === 1 ? 'pt' : 'pts'}</small>
     </span>
@@ -174,7 +174,7 @@ export function HeartsTable({match, humans, settings, surface, draft, sending, o
             <tr key={i}>
               <th scope="row">
                 <span class="ht-score-name">
-                  {!compact && i !== self && <Portrait name={names[i]} seat={i} human={i < humans}/>}
+                  {!compact && i !== self && <Portrait name={names[i]} seat={i} human={match.humanSeats?.includes(i) ?? i < humans}/>}
                   {names[i]}
                 </span>
               </th>
@@ -360,7 +360,7 @@ export function HeartsTable({match, humans, settings, surface, draft, sending, o
             {[1, 2, 3].map(offset => (self + offset) % 4).map((i) => (
               <Player
                 key={i}
-                seat={seatKeys[(i - self + 4) % 4]} name={names[i]} serverSeat={i} humans={humans}
+                seat={seatKeys[(i - self + 4) % 4]} name={names[i]} serverSeat={i} human={match.humanSeats?.includes(i) ?? i < humans}
                 points={match.points[i]}
                 total={match.scores[i]}
                 active={match.phase === 'play' && match.turn === i}
@@ -368,7 +368,7 @@ export function HeartsTable({match, humans, settings, surface, draft, sending, o
               />
             ))}
             <Player
-              seat="south" name="You" serverSeat={self} humans={humans}
+              seat="south" name="You" serverSeat={self} human
               points={match.points[self]}
               total={match.scores[self]}
               active={choosing || (match.phase === 'play' && match.turn === self)}
